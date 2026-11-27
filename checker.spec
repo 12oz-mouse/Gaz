@@ -1,12 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
-
+# Spec-файл для сборки exe: pyinstaller checker.spec
 
 a = Analysis(
-    ['checkerV3.py'],
+    ['src/checker.py'],
     pathex=[],
     binaries=[],
     datas=[],
-    hiddenimports=[],
+    hiddenimports=['openpyxl'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='checkerV3',
+    name='checker',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

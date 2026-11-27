@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.manifest
+
+# Отчёты и данные
+*_report.txt
+report.txt
+*.xlsx
+*.xls
+!tests/data/*.xlsx
+
+# Среда разработки
+.idea/
+.vscode/
+.DS_Store

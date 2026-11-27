@@ -1,10 +1,29 @@
+"""Checker — утилита проверки Excel-реестров по РСТ Югры.
+
+Проверяет:
+  1. Понижающие коэффициенты (одноставочные / двухставочные).
+  2. Долю ночной зоны по тарифам (не менее 40%).
+  3. Размер субсидии (итог = объём × тариф × коэффициент).
+
+Запуск GUI:        python src/checker.py
+Сборка exe:       pyinstaller checker.spec
+"""
+
+from __future__ import annotations
+
+import math
+import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-import sys
-import os
-import math
-import pandas as pd
 from typing import List, Tuple
+
+import pandas as pd
+
+# Тип результата проверки: список пар (номер строки, сообщение об ошибке)
+Errors = List[Tuple[int, str]]
+
+# Минимально допустимая доля ночной зоны
+MIN_NIGHT_SHARE = 0.39999999
 
 # -------------------------------------------------
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -22,7 +41,8 @@ def col_to_index(col: str) -> int:
     return num - 1
 
 def safe_float(val) -> float | None:
-    if pd.isna(val) or val == '':
+    """Пытается преобразовать значение ячейки в число, иначе возвращает None."""
+    if val is None or (isinstance(val, float) and math.isnan(val)) or str(val).strip() == '':
         return None
     try:
         return float(str(val).replace(',', '.'))
@@ -33,7 +53,8 @@ def safe_float(val) -> float | None:
 # ФУНКЦИИ ПРОВЕРОК
 # -------------------------------------------------
 
-def validate_coefficients(df, col1, col2, start_row, val1, val2) -> List[Tuple[int, str]]:
+def validate_coefficients(df: pd.DataFrame, col1: str, col2: str,
+                        start_row: int, val1: float, val2: float) -> Errors:
     """
     Проверяет столбцы:
     - col1 (одноставочный): должно быть val1 (например, 0.033), если присутствует.
@@ -77,7 +98,13 @@ def validate_coefficients(df, col1, col2, start_row, val1, val2) -> List[Tuple[i
 
     return errors
 
-def validate_zones_by_tariffs(df, day_tariff_col, night_tariff_col, single_col, start_row) -> tuple[List[Tuple[int, str]], set[int]]:
+def validate_zones_by_tariffs(df: pd.DataFrame, day_tariff_col: str, night_tariff_col: str,
+                            single_col: str, start_row: int) -> Tuple[Errors, set]:
+    """Проверяет долю ночной зоны по тарифам (должна быть >= 40%).
+
+    Возвращает пару: список ошибок и множество номеров строк с
+    некорректным ночным тарифом (пустым/нулевым или дающим нулевую сумму).
+    """
     errors = []
     # Множество строк, где ночной тариф <= 0 или пуст
     invalid_night_tariff_rows = set()
@@ -123,7 +150,7 @@ def validate_zones_by_tariffs(df, day_tariff_col, night_tariff_col, single_col, 
             error_msg = f"Строка {row_num}: Ночной тариф равен 0 или пуст"
             errors.append((row_num, error_msg))
             invalid_night_tariff_rows.add(row_num)
-            continue # Переходим к следующей строке, не проверяя долю
+            continue  # строка непригодна для проверки доли
 
         # Если мы здесь, значит night_val != 0 и не пустое (может быть отрицательным)
         total = day_sum + night_val
@@ -134,21 +161,24 @@ def validate_zones_by_tariffs(df, day_tariff_col, night_tariff_col, single_col, 
             errors.append((row_num, error_msg))
             # Также добавляем в список, т.к. для дальнейших расчётов (например, субсидий) строка непригодна
             invalid_night_tariff_rows.add(row_num)
-            continue # Переходим к следующей строке, не проверяя долю
+            continue  # строка непригодна для проверки доли
 
         night_share = night_val / total
 
-        if night_share < 0.39999999:
+        if night_share < MIN_NIGHT_SHARE:
             errors.append((row_num, f"Строка {row_num}: Доля ночной зоны по тарифам = {night_share:.2%} < 40%"))
 
     # Возвращаем как ошибки, так и список строк с некорректным ночным тарифом (пустым, нулевым или приводящим к делению на ноль)
     return errors, invalid_night_tariff_rows
 
 
-def validate_subsidies(df, total_col, single_vol, single_tar, single_coeff,
-                       dual_day_v, dual_day_t, dual_night_v, dual_night_t, dual_coeff,
-                       start_row, ignore_negative=False, tolerance=0.001,
-                       rows_with_invalid_night_tariff=None) -> List[Tuple[int, str]]:
+def validate_subsidies(df: pd.DataFrame, total_col: str,
+                       single_vol: str, single_tar: str, single_coeff: str,
+                       dual_day_v: str, dual_day_t: str,
+                       dual_night_v: str, dual_night_t: str, dual_coeff: str,
+                       start_row: int, ignore_negative: bool = False,
+                       tolerance: float = 0.001,
+                       rows_with_invalid_night_tariff: set | None = None) -> Errors:
     """
     Добавлен аргумент rows_with_invalid_night_tariff: set of row numbers.
     """
@@ -211,7 +241,7 @@ def validate_subsidies(df, total_col, single_vol, single_tar, single_coeff,
 # -------------------------------------------------
 
 class App:
-    def __init__(self, root):
+    def __init__(self, root: tk.Tk) -> None:
         self.root = root
         root.title("Проверка Excel по РСТ Югры")
         root.geometry("800x900")
@@ -375,7 +405,7 @@ class App:
                 self.start_row.get(),
                 ignore_negative=self.ignore_negative.get(),
                 tolerance=self.tolerance.get(),
-                rows_with_invalid_night_tariff=invalid_night_rows_set # <- Передаём сюда
+                rows_with_invalid_night_tariff=invalid_night_rows_set
             )
 
             # all_errors собирает только ошибки, а не вспомогательные данные
@@ -390,13 +420,16 @@ class App:
                     f.write(f"ОТЧЁТ ОБ ОШИБКАХ\nФайл: {os.path.basename(self.file_path.get())}\n\n")
                     if err1:
                         f.write(f"--- Коэффициенты ({len(err1)}) ---\n")
-                        for _, msg in err1: f.write(msg + "\n")
-                    if err2_list: # Используем err2_list вместо err2
+                        for _, msg in err1:
+                            f.write(msg + "\n")
+                    if err2_list:
                         f.write(f"\n--- Доля ночной зоны по тарифам ({len(err2_list)}) ---\n")
-                        for _, msg in err2_list: f.write(msg + "\n")
+                        for _, msg in err2_list:
+                            f.write(msg + "\n")
                     if err3:
                         f.write(f"\n--- Субсидии ({len(err3)}) ---\n")
-                        for _, msg in err3: f.write(msg + "\n")
+                        for _, msg in err3:
+                            f.write(msg + "\n")
                     self.log_message(f"[ERROR] Найдено ошибок: {len(all_errors)}")
 
             self.log_message(f"[OK] Отчёт сохранён: {out_file}")
