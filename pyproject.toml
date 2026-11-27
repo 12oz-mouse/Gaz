@@ -1,0 +1,19 @@
+[project]
+name = "checker"
+version = "1.0.0"
+description = "Утилита проверки Excel-реестров по РСТ Югры: коэффициенты, ночная зона, субсидии"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pyinstaller>=6.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

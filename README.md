@@ -13,10 +13,12 @@
 ## Структура проекта
 
 ```
-├── src/checker.py    # основной скрипт (логика проверок + GUI)
-├── tests/            # модульные тесты логики проверок
-├── checker.spec      # конфигурация сборки exe (PyInstaller)
-└── requirements.txt  # зависимости
+├── src/checker.py           # основной скрипт (логика проверок + GUI)
+├── tests/                   # модульные тесты логики проверок
+├── checker.spec             # конфигурация сборки exe (PyInstaller)
+├── requirements.txt         # зависимости
+├── pyproject.toml           # метаданные проекта и настройки pytest
+└── .github/workflows/ci.yml # CI: автотесты + сборка exe по тегу
 ```
 
 ## Установка и запуск
